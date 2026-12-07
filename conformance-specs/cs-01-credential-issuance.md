@@ -342,6 +342,7 @@ Issuer-initiated issuance always starts from a **Credential Offer**. The offer c
 Where the Pre-Authorised Code grant is used, the Issuer authenticates the Holder and prepares the issuance **before** the Wallet interaction starts. That grant does not use the Authorisation Endpoint or PAR: the WU exchanges the Pre-Authorised Code for an Access Token directly at the Token Endpoint (OpenID4VCI [1], Pre-Authorized Code Flow). Because there is no authorisation request, no PKCE-like mechanism protects the Pre-Authorised Code (see NOTE **CS01_04**).
 
 The following rules apply for using the Pre-Authorised Code grant.
+
 **Fully automated mode** – i.e., no user interface on either the Issuer's side or the WU's side.<br/>The Pre-Authorised Code grant type MUST NOT be used. The WU MUST always authenticate the Wallet Owner, allowing it to verify that neither the Wallet nor the EBWOID has been revoked.
 
 **Semi-automated mode** – i.e., a user interface on the Issuer's side, but no user interface on the WU's side.<br/>The Pre-Authorised Code grant type MAY be used, but only if the Wallet Owner has already been authenticated by the WU during a preceding step. In this case, the Credential Offer MUST NOT include a Transaction Code (tx-code), as there is no user interaction on the WU's side.
@@ -392,7 +393,7 @@ Credential Offers without a `tx_code` object MUST NOT be delivered as a QR code 
 
 2. The Issuer sends the Credential Offer to the WU's `credential_offer_endpoint` over the back-channel (POST).
 
-If the WU determines that automated processing is not applicable to the case at hand, it MAY respond with an error (HTTP status code 405; see 6.2.4). In such a scenario, the Issuer MAY proceed to **2nd attempt**, provided that the mode allows for this.
+If the WU determines that automated processing is not applicable to the case at hand, it MAY respond with an error (HTTP status code 403; see 6.2.4). In such a scenario, the Issuer MAY proceed to **2nd attempt**, provided that the mode allows for this.
 	   
 **2nd attempt** User input expected; front-channel required.
 
@@ -406,9 +407,12 @@ If the WU determines that automated processing is not applicable to the case at 
 
 1. The WU is triggered either via the front-channel (redirect) or via the back-channel (POST).<br/>Based on the type of request, the WU must determine which of the two applies.
 
-   If the WU is triggered via the front-channel, it is free to choose how it wishes to communicate with the Issuer (mode <> "fully automated").<br/><br/>
-   If the WU is triggered via the back-channel, the Issuer expects the credential issuance to be processed automatically.<br/>The WU MUST therefore be able to accept a pushed Credential Offer without requiring any interaction from the Wallet Owner, provided that an approval rule exists for the authenticated Issuer and the credential type being offered.<br/>An exception applies to the re-issuance of an attestation that the Wallet Owner has previously accepted (see Section 6.4), which does not require an approval rule. All approval rules MUST be transparent to the Wallet Owner and remain under the Wallet Owner's control.
-   If the WU does not in any way fulfill the requirements implied by the manner in which it was invoked, then the WU MUST respond with an error (HTTP status code 405; see see 6.2.3)
+   **front-channel (redirect)** <br/>
+   If the WU is triggered via the front-channel, it is free to choose how it wishes to communicate with the Issuer (mode="fully interactive").<br/><br/>
+   **back-channel (POST)** <br/>
+   If the WU is triggered via the back-channel, the Issuer expects the credential issuance to be processed automatically.<br/>The WU MUST therefore be able to accept a pushed Credential Offer without requiring any interaction from the Wallet Owner, provided that an approval rule exists for the authenticated Issuer and the credential type being offered.<br/>An exception applies to the re-issuance of an attestation that the Wallet Owner has previously accepted (see Section 6.4), which does not require an approval rule. All approval rules MUST be transparent to the Wallet Owner and remain under the Wallet Owner's control.<br/><br/>
+   If the WU accepts the credential offer, it MUST respond with HTTP status code 202 (Accepted).<br/>
+   If the WU, according to its policy, does not wish to process the credential in question via an automated (M2M) method, it MUST respond with an error (HTTP status code 403; see 6.2.3).
 
    The EUDI Wallet is allways triggered via the front-channel.
 
@@ -787,15 +791,23 @@ Content-Type: application/x-www-form-urlencoded
 credential_offer_uri=...
 ```
 
-**Response** If the method (POST) is not supported
+**Response** Accepted
 
 ```
-HTTP/1.1 405 Method Not Allowed
+HTTP/1.1 202 Accepted
 Content-Type: application/json
-Allow: GET, HEAD
+```
+
+
+**Response** If the EBW owner doesn't permit the requested processing mode
+
+```
+HTTP/1.1 403 Forbidden
+Content-Type: application/json
 
 {
-  "error": "method_not_allowed",
+  "error": "interaction_required",
+  "error_description": "Interactive processing is required for this credential offer."
 }
 ```
 
