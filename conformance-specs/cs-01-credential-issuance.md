@@ -92,13 +92,12 @@ Date: 09 December 2026
   - [8.5 Credential Endpoint](#85-credential-endpoint)
   - [8.6 Deferred Credential Endpoint](#86-deferred-credential-endpoint)
   - [8.7 Metadata Endpoints](#87-metadata-endpoints)
-  - [8.8 Authorization Challenge Endpoint (ACE)](#84-authorization-challenge-endpoint-ace)
+  - [8.8 Authorization Challenge Endpoint (ACE)](#88-authorization-challenge-endpoint-ace)
 - [9. Conformance](#9-conformance)
 - [References](#references)
 - [Annex A: Business Wallet Interaction Matrix and Routing Logic](#annex-a-business-wallet-interaction-matrix-and-routing-logic)
    - [A.1 Interaction Matrix](#a1-interaction-matrix)
-   - [A.2. Dynamic Issuer-Initiated Routing Sequence](#a2-dynamic-issuer-initiated-routing-sequence)
-   - [A.3 Architectural Consideration & Architectural Improvement Suggestion](#a3-architectural-consideration--architectural-improvement-suggestion)
+   - [A.2 Credential Offer Endpoint Discovery](#a2-credential-offer-endpoint-discovery)
 
 
 # 1. Introduction
@@ -582,11 +581,12 @@ The EBWOID (or legal name) will be used to retrieve the business wallet’s cred
 
 **The target wallet is a business wallet**
 
-1. The Issuer retrieves the WU's `credential_offer_endpoint` by using the lookup service at EDD ([13] section 6.5.3, details in Annex C.)
+1. The Issuer retrieves the WU's `credential_offer_push_endpoint` by using the lookup service at EDD ([13] section 6.5.3, details in Annex C.)
    
-**1st attempt** The starting point is automated processing.
+If the lookup does not yield a `credential_offer_push_endpoint`, the business wallet does not support M2M. In that case, the only alternative is interactive processing (section 6.2).
 
-2. The Issuer sends the Credential Offer to the WU's `credential_offer_endpoint` over the back-channel (POST).
+2. The Issuer sends the Credential Offer to the WU's `credential_offer_push_endpoint` over the back-channel (POST).
+   The Issuer MUST identify itself with Client Authentication. ([15] [16] and Annex B) 
 
 If the WU determines that automated processing is not applicable to the case at hand, it MAY respond with an error (HTTP status code 403; see 6.6.4). In such a scenario, the Issuer MAY continue with 6.2.3, provided that the mode allows for this (semi-interactive/semi-automated (U2M)).
 
@@ -598,14 +598,16 @@ If the WU determines that automated processing is not applicable to the case at 
    If the WU accepts the credential offer, it MUST respond with HTTP status code 202 (Accepted).<br/>
    If the WU, according to its policy, does not wish to process the credential in question via an automated (M2M) method, it MUST respond with an error (HTTP status code 403; see 6.6.3).
 
-2. The WU verifies that the `credential_issuer` value identifies a trusted Credential Issuer, and terminates processing otherwise (section 7.2, NOTE **CS01_05**).
+2. The WU verifies the client assertion with which the Issuer has identified itself. If one or more checks fail, the WU aborts the process.
+    
+3. The WU verifies that the `credential_issuer` value identifies a trusted Credential Issuer, and terminates processing otherwise (section 7.2, NOTE **CS01_05**).
 
-3. The WU parses the offer and determines:
+4. The WU parses the offer and determines:
    * Issuer base URL
    * the offered `credential_configuration_ids`
    * which grant type(s) the offer carries, and for the Pre-authorized Code grant the `pre-authorized_code`.
 
-4. The WU retrieves Issuer metadata and resolves each `credential_configuration_ids` value against `credential_configurations_supported`, obtaining the credential type and, for the authorization Code grant, the `scope` value to use in the authorization request (section 7.7).
+6. The WU retrieves Issuer metadata and resolves each `credential_configuration_ids` value against `credential_configurations_supported`, obtaining the credential type and, for the authorization Code grant, the `scope` value to use in the authorization request (section 7.7).
 
 ### 6.6.5 authorization and token exchange (authorization Code grant)
 
@@ -655,7 +657,7 @@ WUs **MUST** additionally:
 
 WUs (EBW) **MUST** additionally:
 
-1. Ensure that the business wallet’s credential-offer endpoint is discoverable via the EDD lookup service.
+1. Ensure that the business wallet’s credential-offer endpoint is discoverable via the EDD lookup service (see also CS-05 section 7.4.2 [13]).
 
 Both WU (EBW) and Issuer **MAY**:
 
@@ -901,9 +903,11 @@ Location: https://example.business_wallet.com/credential_offer?credential_offer_
 
 _Interactive Authorization / M2M_
 ```
-POST /credential_offer HTTP/1.1
+POST /credential-offer-push HTTP/1.1
 Host: example.business_wallet.com
 Content-Type: application/x-www-form-urlencoded
+client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&
+client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0...&
 credential_offer_uri=...
 ```
 
@@ -921,8 +925,8 @@ Content-Type: application/json
 HTTP/1.1 403 Forbidden
 Content-Type: application/json
 {
-  "error": "interaction_required",
-  "error_description": "Interactive processing is required for this credential offer."
+  "error": "automatic_processing_not_supported",
+  "error_description": "Automatic processing is not supported for this credential offer. Interactive processing is required."
 }
 ```
 
@@ -1197,6 +1201,10 @@ Profiles may define additional constraints for specific WE BUILD credential type
 
 [14] OpenID Foundation (2026) OpenID for Verifiable Credential Issuance 1.1 - Editor's draft. (Published 1 October 2026) OpenID Foundation. Available at: [(https://openid.github.io/OpenID4VCI/openid-4-verifiable-credential-issuance-1_1-wg-draft.html)](https://openid.github.io/OpenID4VCI/openid-4-verifiable-credential-issuance-1_1-wg-draft.html) (Accessed: 13 October 2026).
 
+[15] IETF (2015) RFC 7523: SON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants. Available at: [https://www.rfc-editor.org/rfc/rfc7523](https://www.rfc-editor.org/info/rfc7523) (Accessed: 9 December 2026).
+
+[16] IETF (2026) RFC 10070: Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants. Available at: [https://www.rfc-editor.org/rfc/rfc10070](https://www.rfc-editor.org/rfc/rfc10070) (Accessed: 9 December 2026).
+
 
 # Annex A: Business Wallet Interaction Matrix and Routing Logic
 
@@ -1216,65 +1224,187 @@ The architecture supports five distinct interaction scenarios based on the sourc
 
 ---
 
-## A.2. Dynamic Issuer-Initiated Routing Sequence
+## A2. Credential Offer Endpoint Discovery
 
-In this setup, the Issuer does not query the Business Wallet directly for its metadata. Instead, the Issuer queries the central **European Digital Directory (EDD)** to resolve the specific endpoint for the target Business Wallet.
+### Introduction
 
-The following sequence diagram illustrates the speculative execution and dynamic routing logic when executing **Scenarios 2, 3, or 5** using a single EDD-resolved endpoint:
+For issuer-initiated credential issuance, the Issuer needs to determine the appropriate endpoint of the target Business Wallet to which the Credential Offer must be delivered.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as User Browser
-    participant Issuer as Issuer Backend
-    participant EDD as Central EDD
-    participant Wallet as Business Wallet Server
-    User->>Issuer: 1. Trigger Issuance Request (Connection 1)
-    Note over Issuer: Check target wallet identifier
-    Issuer->>EDD: 2. Query endpoint for Business Wallet
-    EDD-->>Issuer: 3. Return registered 'credential_offer_endpoint'
-    
-    rect rgb(230, 245, 255)
-        Note over Issuer, Wallet: [Attempt Back-Channel M2M Delivery]
-        Issuer->>Wallet: 4. HTTP POST (Credential Offer JSON) (Connection 2)
-        alt Wallet supports M2M processing
-            Wallet-->>Issuer: 5a. HTTP 200 OK / 202 Accepted
-            Issuer-->>User: 6a. Return success status (Process completed asynchronously)
-        else Wallet requires interactive browser context
-            Wallet-->>Issuer: 5b. HTTP 405 Method Not Allowed / 404 Not Found
-            Note over Issuer: Intercept error & initiate fallback
-            Issuer-->>User: 6b. HTTP 302 Found (Redirect to exact same endpoint)
-            User->>Wallet: 7. HTTP GET (Credential Offer via browser URL query)
-            Note over User, Wallet: [Process continues interactively via User Web Portal]
-        end
-    end
+Two distinct delivery mechanisms are supported:
+
+**Interactive delivery**: The Credential Offer is delivered via the front-channel, using HTTP GET and browser-mediated redirection.<br/>
+**M2M delivery**: The Credential Offer is delivered via the back-channel, using HTTP POST for automated processing by the Business Wallet.
+To support these two mechanisms, the EDD must distinguish between the corresponding endpoints.
+
+### Endpoint definitions
+
+The following endpoint entries are defined for Business Wallets in the EDD:
+
+1. credential_offer_endpoint
+
+   This endpoint identifies the URL to which the Issuer directs the Holder's browser when delivering an interactive Credential Offer.
+
+   This entry is MANDATORY for every Business Wallet registered in the EDD.
+   Delivery takes place via the front-channel, using HTTP GET and browser-mediated redirection.
+   The endpoint is expected to provide the appropriate user-facing functionality for receiving and processing the Credential Offer.
+
+2. credential_offer_push_endpoint
+
+   This endpoint identifies the URL to which the Issuer sends a Credential Offer for automated processing by the Business Wallet.
+
+   This entry is OPTIONAL.
+   Delivery takes place via the back-channel, using HTTP POST.
+   The endpoint is intended for direct machine-to-machine communication and does not require browser interaction.
+   Its presence indicates that the Business Wallet supports receiving Credential Offers through this M2M mechanism.
+
+### Architectural considerations
+
+The two endpoints represent separate communication capabilities and are not interchangeable.<br/>
+The mandatory credential_offer_endpoint ensures that every registered Business Wallet can receive interactive issuer-initiated Credential Offers.
+
+The optional credential_offer_push_endpoint enables Business Wallet providers to expose a dedicated endpoint for M2M processing, without requiring their public-facing portal infrastructure to handle machine-to-machine API traffic.
+
+This separation allows Business Wallet providers to maintain distinct infrastructure, security policies and network configurations for user-facing portal services and M2M API services, while preserving interoperability through the EDD.
+
+
+# Annex B – Issuer Authentication for Credential Offer Push
+
+## Introduction
+
+When using the M2M issuer-initiated issuance flow the Issuer delivers a Credential Offer to the Business Wallet by sending an HTTP POST request to the Business Wallet's `credential_offer_push_endpoint`.
+
+The Business Wallet MUST be able to establish the identity of the Issuer before accepting a Credential Offer. This allows the Business Wallet to determine whether the Issuer is trusted and authorized to offer the credential type concerned.
+
+For this purpose, WeBuild adopts JSON Web Token (JWT) Client Authentication based on RFC 7523 [15], as updated by RFC 10070 [16].
+
+The mechanism uses a signed JWT, referred to as a Client Assertion, which the Issuer presents as part of the HTTP POST request.
+
+Unlike the OAuth 2.0 Client Authentication scenario defined in RFC 7523, the receiving party in this case is the Business Wallet rather than an OAuth Authorization Server. The requirements in this Annex therefore define how the JWT Client Authentication mechanism is applied to the `credential_offer_push_endpoint`.
+
+## Authentication mechanism
+
+The Issuer MUST authenticate itself using a signed JWT Client Assertion.<br/>
+The Client Assertion MUST be included in the HTTP POST request using the following parameters:
+
+* `client_assertion_type`: MUST contain the value `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`.
+* `client_assertion`: MUST contain the signed JWT Client Assertion.
+
+The JWT MUST be signed using the private key corresponding to the public key contained in the Issuer's Access Certificate.<br/>
+The Access Certificate MUST have been issued by a QTSP listed as a Wallet Relying Parties Access Certificate Provider on the List of Trusted Entities (LoTE).
+
+The Business Wallet MUST validate the certificate chain and establish that the issuing QTSP is authorised to issue such Access Certificates.
+
+### JWT Header
+
+The JWT header MUST contain the following parameters:
+
+| Parameter | Requirement | Description |
+|---|---|---|
+| `typ` | REQUIRED | MUST be `client-authentication+jwt` |
+| `alg` | REQUIRED | Identifies the asymmetric signing algorithm |
+| `kid` | REQUIRED | Identifies the signing key |
+| `x5c` | REQUIRED | Contains the Issuer's Access Certificate and, where necessary, the certificate chain |
+
+### JWT Claims
+
+The JWT payload MUST contain the following claims:
+
+| Claim | Requirement | Description |
+|---|---|---|
+| `iss` | REQUIRED | Identifies the Issuer, using the identifier contained in the Issuer's Access Certificate |
+| `sub` | REQUIRED | Identifies the Issuer. MUST contain the same identifier as `iss` |
+| `aud` | REQUIRED | Contains the `ebwoid_id` of the intended Business Wallet |
+| `iat` | REQUIRED | Time at which the JWT was issued |
+| `exp` | REQUIRED | Expiration time of the JWT |
+| `jti` | REQUIRED | Unique identifier of the JWT, used for replay protection |
+
+The `aud` claim MUST contain the `ebwoid_id` of the intended receiving Business Wallet, as registered in the European Digital Directory (EDD).
+
+The `exp` claim MUST define a short validity period. The maximum permitted validity period MUST be specified by the applicable WeBuild security profile.
+
+The `jti` claim MUST be unique for each Client Assertion. The Business Wallet MUST ensure that a previously accepted `jti` cannot be reused during the validity period of the assertion.
+
+## HTTP POST request
+
+The Issuer sends the Credential Offer URI and the Client Assertion in a single HTTP POST request.
+
+The request MUST be structured as follows:
+
+```
+    POST /credential-offer-push HTTP/1.1
+    Host: wallet.example.eu
+    Content-Type: application/x-www-form-urlencoded
+
+    client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&
+    client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0...&
+    credential_offer_uri=https%3A%2F%2Fissuer.example.eu%2Foffers%2F12345
 ```
 
-### Step-by-Step Routing Logic:
+The `client_assertion` parameter contains the complete signed JWT in its compact serialization format.<br/>
+The `credential_offer_uri` parameter contains the URI identifying the Credential Offer, as defined in Section 6.6.
 
-1. **Directory Lookup:** The Issuer queries the central **EDD** using the Business Wallet’s identifier and retrieves the registered `credential_offer_endpoint`.
-2. **Initial M2M Attempt (POST):** The Issuer backend establishes a direct server-to-server connection (Connection 2) to this resolved endpoint, speculatively sending the payload via an `HTTP POST`.
-3. **Automated Processing (Success):** If the Business Wallet supports M2M processing for that credential type on that endpoint, it accepts the payload (`HTTP 200` or `HTTP 202`). The transaction proceeds entirely in the background (Scenario 3 or 5).
-4. **Interactive Fallback Trigger (HTTP 405/404):** If the Business Wallet does not support M2M processing, its endpoint responds with an `HTTP 405 Method Not Allowed` or `HTTP 404 Not Found`.
-5. **Browser Redirect Execution (GET):** Upon intercepting the 405/404 response on the back-channel, the Issuer backend returns to the user's active browser session (Connection 1) and issues an `HTTP 302 Found` redirect. The browser is seamlessly redirected to the exact same standard **Credential Offer Endpoint** using an `HTTP GET` request, shifting the context to a user-interactive session (Scenario 2).
+The Business Wallet MUST authenticate the Issuer before proceeding with the processing of the Credential Offer.
 
----
+## Example Client Assertion
 
-## A.3 Architectural Consideration & Architectural Improvement Suggestion
+The following example illustrates the JWT Client Assertion created by an Issuer.
 
-### The Current Constraint
-Current implementations within the LSP WeBuild ecosystem rely on the **European Digital Directory (EDD)** to store a **single, unified URL** representing the OpenID4VCI `credential_offer_endpoint` for each participant. As defined in the standard OpenID4VCI profiles, this entry is inherently expected to receive interactive user-facing traffic via `HTTP GET` browser redirects. The dynamic routing logic described in this architecture expands upon this by trying a speculative `POST` to the EDD-resolved URL first.
+**JWT Header**
 
-### The Challenge
-In enterprise IT architectures, public-facing web applications (portals) and Machine-to-Machine endpoints (API Gateways) are fundamentally segregated due to differing security policies, firewall configurations, and network zones. Forcing a single URL entry in the **EDD** to route both pure background JSON payloads (`POST`) and interactive browser sessions (`GET`) places a heavy architectural burden on the Business Wallet provider. It requires complex reverse-proxy routing. If an API Gateway receives the subsequent `HTTP GET` redirect, it will likely output a raw JSON error rather than rendering a human-readable portal page.
+```
+{
+   "typ": "client-authentication+jwt",
+   "alg": "ES256",
+   "kid": "issuer-signing-key-01",
+   "x5c": [
+      "<base64-encoded-Issuer-Access-Certificate>"
+   ]
+}
+```
 
-### Proposed Improvement: Dual-Endpoint Profiling in the EDD
-To resolve this friction while maintaining strict compliance with the OpenID4VCI standard and the WeBuild architecture, it is highly recommended to evolve the data schema of the central **European Digital Directory (EDD)**.
+**JWT Payload**
 
-Instead of registering a single, multi-purpose endpoint per Business Wallet, the **EDD** schema should allow participants to publish two distinct capability endpoints:
+```
+{
+   "iss": "<Issuer identifier from Access Certificate>",
+   "sub": "<Issuer identifier from Access Certificate>",
+   "aud": "SEBOLREG.123456789",
+   "iat": 1796900000,
+   "exp": 1796900060,
+   "jti": "7f8a9b10-1234-5678-9012-abcdef123456"
+}
+```
+The example uses ES256 for illustrative purposes only.
 
-1. `credential_offer_endpoint`: Retains its existing standard definition, serving strictly as the target for interactive user-facing `HTTP GET` browser redirects (Scenario 2).
-2. `credential_offer_push_endpoint` *(Proposed EDD Schema Extension)*: Dedicated exclusively to receiving back-channel M2M `HTTP POST` notifications for automated processing (Scenario 3 and 5).
+## Issuer authentication and validation
 
-**Impact on Discovery:**  
-Implementing this dual-endpoint profile within the **EDD** allows the Issuer to inspect the directory records in advance. If the specialized push-endpoint is published in the directory for the target wallet, the Issuer immediately utilizes the M2M background route. If it is absent, the Issuer defaults to the standard `credential_offer_endpoint` via an interactive `HTTP GET` browser redirect. This eliminates runtime "trial-and-error" HTTP probing on the network and significantly increases transaction reliability across diverse vendor implementations in the pilot.
+Upon receiving an HTTP POST request, the Business Wallet MUST perform the following checks:
+
+1. Verify that the required request parameters are present.
+2. Extract the Issuer's Access Certificate from the JWT header.
+3. Validate the certificate chain and verify that the issuing QTSP is listed as a Wallet Relying Parties Access Certificate Provider on the LoTE.
+4. Verify the validity of the Access Certificate.
+5. Validate the JWT signature using the public key contained in the Access Certificate.
+6. Verify that the `iss` and `sub` claims correspond to the Issuer identifier contained in the Access Certificate.
+7. Verify that the `aud` claim corresponds to the `ebwoid_id` of the receiving Business Wallet.
+8. Verify the validity period using the `iat` and `exp` claims.
+9. Verify that the `jti` value has not previously been used.
+10. Retrieve and process the Credential Offer identified by `credential_offer_uri`.
+11. Verify that the `credential_issuer` identifier in the Credential Offer corresponds to the authenticated Issuer.
+12. Verify that the Issuer is authorised to offer the credential type concerned.
+
+If any of the authentication checks fail, the Business Wallet MUST reject the request.
+
+The Business Wallet MUST NOT rely solely on the `credential_issuer` value contained in the Credential Offer to establish the identity of the Issuer.
+
+## Security considerations
+
+The following security requirements apply:
+
+- The HTTP connection MUST use HTTPS.
+- The Client Assertion MUST be signed using an asymmetric cryptographic algorithm.
+- The Business Wallet MUST validate the Issuer's Access Certificate against the applicable trust framework and MUST NOT blindly trust a certificate merely because it is included in the JWT header.
+- The Client Assertion MUST have a limited validity period.
+- Replay protection MUST be implemented using the `jti` claim.
+- The Business Wallet MUST bind the authenticated Issuer identity to the `credential_issuer` identifier in the Credential Offer.
+- The Business Wallet MUST independently enforce its authorization and approval policies.
