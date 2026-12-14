@@ -98,6 +98,14 @@ Date: 09 December 2026
 - [Annex A: Business Wallet Interaction Matrix and Routing Logic](#annex-a-business-wallet-interaction-matrix-and-routing-logic)
    - [A.1 Interaction Matrix](#a1-interaction-matrix)
    - [A.2 Credential Offer Endpoint Discovery](#a2-credential-offer-endpoint-discovery)
+- [Annex B: Issuer Authentication for Credential Offer Push](#annex-b-issuer-authentication-for-credential-offer-push)
+   - [B.1 Introduction](#b1-introduction)
+   - [B.2 Authentication mechanism](#b2-authentication-mechanism)
+   - [B.3 JWT Header](#b3-jwt-header)
+   - [B.4 JWT Claims](#b4-jwt-claims)
+   - [B.5 HTTP POST request](#b5-http-post-request)
+   - [B.6 Example Issuer Authentication Assertion](#b6-example-issuer-authentication-assertion)
+   - [B.7 Issuer Authentication and Validation](#b7-issuer-authentication-and-validation)
 
 
 # 1. Introduction
@@ -1266,7 +1274,7 @@ The optional credential_offer_push_endpoint enables Business Wallet providers to
 This separation allows Business Wallet providers to maintain distinct infrastructure, security policies and network configurations for user-facing portal services and M2M API services, while preserving interoperability through the EDD.
 
 
-# Annex B – Issuer Authentication for Credential Offer Push
+# Annex B: Issuer Authentication for Credential Offer Push
 
 ## B.1 Introduction
 
