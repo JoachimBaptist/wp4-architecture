@@ -548,11 +548,11 @@ Issuer-initiated issuance always starts from a **Credential Offer**. The offer c
 
 Where the Pre-authorized Code grant is used, the Issuer authenticates the Holder and prepares the issuance **before** the Wallet interaction starts. That grant does not use the authorization Endpoint or PAR: the WU exchanges the Pre-authorized Code for an Access Token directly at the Token Endpoint (OpenID4VCI [1], Pre-Authorized Code Flow). Because there is no authorization request, no PKCE-like mechanism protects the Pre-authorized Code (see NOTE **CS01_04**).
 
-The following rules apply for using the Pre-Authorised Code grant.
+The following rules apply for using the Pre-authorized Code grant.
 
-**Fully automated mode** – i.e., no user interface on either the Issuer's side or the WU's side.<br/>The Pre-Authorised Code grant type MUST NOT be used. The WU MUST always authenticate the Wallet Owner, allowing it to verify that neither the Wallet nor the EBWOID has been revoked.
+**Fully automated mode** – i.e., no user interface on either the Issuer's side or the WU's side.<br/>The Pre-authorized Code grant type MUST NOT be used. The WU MUST always authenticate the Wallet Owner, allowing it to verify that neither the Wallet nor the EBWOID has been revoked.
 
-**Semi-automated mode** – i.e., a user interface on the Issuer's side, but no user interface on the WU's side.<br/>The Pre-Authorised Code grant type MAY be used, but only if the Wallet Owner has already been authenticated by the WU during a preceding step. In this case, the Credential Offer MUST NOT include a Transaction Code (tx-code), as there is no user interaction on the WU's side.
+**Semi-automated mode** – i.e., a user interface on the Issuer's side, but no user interface on the WU's side.<br/>The Pre-authorized Code grant type MAY be used, but only if the Wallet Owner has already been authenticated by the WU during a preceding step. In this case, the Credential Offer MUST NOT include a Transaction Code (tx-code), as there is no user interaction on the WU's side.
 
 ### 6.6.1 Issuance decision
 
@@ -586,7 +586,8 @@ The EBWOID (or legal name) will be used to retrieve the business wallet’s cred
 If the lookup does not yield a `credential_offer_push_endpoint`, the business wallet does not support M2M. In that case, the only alternative is interactive processing (section 6.2).
 
 2. The Issuer sends the Credential Offer to the WU's `credential_offer_push_endpoint` over the back-channel (POST).
-   The Issuer MUST identify itself with Client Authentication. ([15] [16] and Annex B) 
+   * The Issuer MUST identify itself with Issuer Authentication. (Annex B).
+   * Because the Credential Offer Object is nog signed, the Credential Offer MUST be transferred by reference (use of `credential_offer_uri`).
 
 If the WU determines that automated processing is not applicable to the case at hand, it MAY respond with an error (HTTP status code 403; see 6.6.4). In such a scenario, the Issuer MAY continue with 6.2.3, provided that the mode allows for this (semi-interactive/semi-automated (U2M)).
 
@@ -598,11 +599,13 @@ If the WU determines that automated processing is not applicable to the case at 
    If the WU accepts the credential offer, it MUST respond with HTTP status code 202 (Accepted).<br/>
    If the WU, according to its policy, does not wish to process the credential in question via an automated (M2M) method, it MUST respond with an error (HTTP status code 403; see 6.6.3).
 
-2. The WU verifies the client assertion with which the Issuer has identified itself. If one or more checks fail, the WU aborts the process.
-    
-3. The WU verifies that the `credential_issuer` value identifies a trusted Credential Issuer, and terminates processing otherwise (section 7.2, NOTE **CS01_05**).
+2. The WU verifies the `ebw_issuer_assertion` with which the Issuer has identified itself. If one or more checks fail, the WU aborts the process.
 
-4. The WU parses the offer and determines:
+3. The WU retrieves the `credential_offer'.
+    
+4. The WU verifies that the `credential_issuer` value identifies a trusted Credential Issuer, and terminates processing otherwise (section 7.2, NOTE **CS01_05**).
+
+5. The WU parses the offer and determines:
    * Issuer base URL
    * the offered `credential_configuration_ids`
    * which grant type(s) the offer carries, and for the Pre-authorized Code grant the `pre-authorized_code`.
@@ -904,10 +907,10 @@ Location: https://example.business_wallet.com/credential_offer?credential_offer_
 _Interactive Authorization / M2M_
 ```
 POST /credential-offer-push HTTP/1.1
-Host: example.business_wallet.com
+Host: wallet.example.eu
 Content-Type: application/x-www-form-urlencoded
-client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&
-client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0...&
+
+ebw_issuer_assertion=eyJ0eXAiOiJpc3N1ZXItYXV0aGVudGljYXRpb24rand0...&
 credential_offer_uri=...
 ```
 
@@ -1201,10 +1204,6 @@ Profiles may define additional constraints for specific WE BUILD credential type
 
 [14] OpenID Foundation (2026) OpenID for Verifiable Credential Issuance 1.1 - Editor's draft. (Published 1 October 2026) OpenID Foundation. Available at: [(https://openid.github.io/OpenID4VCI/openid-4-verifiable-credential-issuance-1_1-wg-draft.html)](https://openid.github.io/OpenID4VCI/openid-4-verifiable-credential-issuance-1_1-wg-draft.html) (Accessed: 13 October 2026).
 
-[15] IETF (2015) RFC 7523: SON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants. Available at: [https://www.rfc-editor.org/rfc/rfc7523](https://www.rfc-editor.org/info/rfc7523) (Accessed: 9 December 2026).
-
-[16] IETF (2026) RFC 10070: Updates to OAuth 2.0 JSON Web Token (JWT) Client Authentication and Assertion-Based Authorization Grants. Available at: [https://www.rfc-editor.org/rfc/rfc10070](https://www.rfc-editor.org/rfc/rfc10070) (Accessed: 9 December 2026).
-
 
 # Annex A: Business Wallet Interaction Matrix and Routing Logic
 
@@ -1224,9 +1223,9 @@ The architecture supports five distinct interaction scenarios based on the sourc
 
 ---
 
-## A2. Credential Offer Endpoint Discovery
+## A.2 Credential Offer Endpoint Discovery
 
-### Introduction
+### A.2.1 Introduction
 
 For issuer-initiated credential issuance, the Issuer needs to determine the appropriate endpoint of the target Business Wallet to which the Credential Offer must be delivered.
 
@@ -1236,7 +1235,7 @@ Two distinct delivery mechanisms are supported:
 **M2M delivery**: The Credential Offer is delivered via the back-channel, using HTTP POST for automated processing by the Business Wallet.
 To support these two mechanisms, the EDD must distinguish between the corresponding endpoints.
 
-### Endpoint definitions
+### A.2.2 Endpoint definitions
 
 The following endpoint entries are defined for Business Wallets in the EDD:
 
@@ -1257,7 +1256,7 @@ The following endpoint entries are defined for Business Wallets in the EDD:
    The endpoint is intended for direct machine-to-machine communication and does not require browser interaction.
    Its presence indicates that the Business Wallet supports receiving Credential Offers through this M2M mechanism.
 
-### Architectural considerations
+### A.2.3 Architectural considerations
 
 The two endpoints represent separate communication capabilities and are not interchangeable.<br/>
 The mandatory credential_offer_endpoint ensures that every registered Business Wallet can receive interactive issuer-initiated Credential Offers.
@@ -1269,142 +1268,175 @@ This separation allows Business Wallet providers to maintain distinct infrastruc
 
 # Annex B – Issuer Authentication for Credential Offer Push
 
-## Introduction
+## B.1 Introduction
 
-When using the M2M issuer-initiated issuance flow the Issuer delivers a Credential Offer to the Business Wallet by sending an HTTP POST request to the Business Wallet's `credential_offer_push_endpoint`.
+When using the M2M issuer-initiated issuance flow, the Issuer delivers a Credential Offer to the Business Wallet by sending an HTTP POST request to the Business Wallet's `credential_offer_push_endpoint`.
 
 The Business Wallet MUST be able to establish the identity of the Issuer before accepting a Credential Offer. This allows the Business Wallet to determine whether the Issuer is trusted and authorized to offer the credential type concerned.
 
-For this purpose, WeBuild adopts JSON Web Token (JWT) Client Authentication based on RFC 7523 [15], as updated by RFC 10070 [16].
+For this purpose, WeBuild defines a JWT-based Issuer Authentication mechanism. The mechanism uses a digitally signed JSON Web Token (JWT), referred to as an **Issuer Authentication Assertion**, to authenticate the Issuer to the receiving Business Wallet.
 
-The mechanism uses a signed JWT, referred to as a Client Assertion, which the Issuer presents as part of the HTTP POST request.
+The Issuer Authentication Assertion MUST be signed using the private key corresponding to the Issuer's Access Certificate. The Access Certificate is used to establish the Issuer's identity and its relationship with the WeBuild trust framework.
 
-Unlike the OAuth 2.0 Client Authentication scenario defined in RFC 7523, the receiving party in this case is the Business Wallet rather than an OAuth Authorization Server. The requirements in this Annex therefore define how the JWT Client Authentication mechanism is applied to the `credential_offer_push_endpoint`.
+This mechanism is specific to the WeBuild Credential Offer Push interaction. It does not implement OAuth 2.0 Client Authentication and does not require an OAuth 2.0 Authorization Server.
 
-## Authentication mechanism
+## B.2 Authentication mechanism
 
-The Issuer MUST authenticate itself using a signed JWT Client Assertion.<br/>
-The Client Assertion MUST be included in the HTTP POST request using the following parameters:
+The Issuer MUST authenticate itself using a signed JWT Issuer Authentication Assertion.<br/>
+The Issuer Authentication Assertion MUST be generated specifically for the HTTP POST request delivering the Credential Offer.
 
-* `client_assertion_type`: MUST contain the value `urn:ietf:params:oauth:client-assertion-type:jwt-bearer`.
-* `client_assertion`: MUST contain the signed JWT Client Assertion.
+The Issuer Authentication Assertion MUST be included in the HTTP POST request using the following parameter:
 
-The JWT MUST be signed using the private key corresponding to the public key contained in the Issuer's Access Certificate.<br/>
+| Parameter | Requirement | Description |
+|---|---|---|
+| `ebw_issuer_assertion` | REQUIRED | Contains the signed JWT Issuer Authentication Assertion. |
+
+The Issuer Authentication Assertion MUST be signed using the private key corresponding to the public key contained in the Issuer's Access Certificate.<br/>
 The Access Certificate MUST have been issued by a QTSP listed as a Wallet Relying Parties Access Certificate Provider on the List of Trusted Entities (LoTE).
 
-The Business Wallet MUST validate the certificate chain and establish that the issuing QTSP is authorised to issue such Access Certificates.
+The Business Wallet MUST validate the certificate chain and establish that the issuing QTSP is authorized to issue such Access Certificates.<br/>
+The Business Wallet MUST establish the identity of the Issuer from the validated Access Certificate.
 
-### JWT Header
+## B.3 JWT Header
 
 The JWT header MUST contain the following parameters:
 
 | Parameter | Requirement | Description |
 |---|---|---|
-| `typ` | REQUIRED | MUST be `client-authentication+jwt` |
-| `alg` | REQUIRED | Identifies the asymmetric signing algorithm |
-| `kid` | REQUIRED | Identifies the signing key |
-| `x5c` | REQUIRED | Contains the Issuer's Access Certificate and, where necessary, the certificate chain |
+| `typ` | REQUIRED | MUST contain the value `ebw-issuer-authentication+jwt`. |
+| `alg` | REQUIRED | Identifies the asymmetric signing algorithm. |
+| `kid` | REQUIRED | Identifies the signing key contained in the Access Certificate. |
+| `x5c` | REQUIRED | Contains the Issuer's Access Certificate and, where necessary, the certificate chain. |
 
-### JWT Claims
+The `typ` header parameter MUST contain the value `ebw-issuer-authentication+jwt` to explicitly identify the JWT as an Issuer Authentication Assertion used for the WeBuild Credential Offer Push interaction.
+
+The `alg` parameter MUST identify an asymmetric signing algorithm permitted by the applicable WeBuild cryptographic security profile.
+
+The use of `none` and symmetric signing algorithms MUST NOT be accepted.
+
+The `kid` parameter MUST identify the public key contained in the Issuer's Access Certificate.
+
+The `x5c` parameter MUST contain the Issuer's Access Certificate. Additional certificates MAY be included to enable the Business Wallet to validate the certificate chain.
+
+The Business Wallet MUST NOT blindly trust certificates included in the `x5c` header. The certificates MUST be validated against the applicable WeBuild trust framework.
+
+## B.4 JWT Claims
 
 The JWT payload MUST contain the following claims:
 
 | Claim | Requirement | Description |
 |---|---|---|
-| `iss` | REQUIRED | Identifies the Issuer, using the identifier contained in the Issuer's Access Certificate |
-| `sub` | REQUIRED | Identifies the Issuer. MUST contain the same identifier as `iss` |
-| `aud` | REQUIRED | Contains the `ebwoid_id` of the intended Business Wallet |
-| `iat` | REQUIRED | Time at which the JWT was issued |
-| `exp` | REQUIRED | Expiration time of the JWT |
-| `jti` | REQUIRED | Unique identifier of the JWT, used for replay protection |
+| `iss` | REQUIRED | Identifies the Issuer using the identifier contained in the Access Certificate. |
+| `sub` | REQUIRED | Identifies the Issuer. MUST contain the same identifier as `iss`. |
+| `aud` | REQUIRED | Identifies the intended receiving Business Wallet. |
+| `iat` | REQUIRED | Identifies the time at which the JWT was issued. |
+| `exp` | REQUIRED | Identifies the expiration time of the JWT. |
+| `jti` | REQUIRED | Contains a unique identifier for the JWT, used for replay protection. |
 
-The `aud` claim MUST contain the `ebwoid_id` of the intended receiving Business Wallet, as registered in the European Digital Directory (EDD).
+### B.4.1 Issuer identification
 
-The `exp` claim MUST define a short validity period. The maximum permitted validity period MUST be specified by the applicable WeBuild security profile.
+The `iss` and `sub` claims MUST contain the Issuer identifier associated with the Issuer's Access Certificate.<br/>
+The Business Wallet MUST verify that both claims correspond to the identity established through validation of the Access Certificate.<br/>The `iss` and `sub` claims MUST contain identical values.
 
-The `jti` claim MUST be unique for each Client Assertion. The Business Wallet MUST ensure that a previously accepted `jti` cannot be reused during the validity period of the assertion.
+### B.4.2 Audience restriction
 
-## HTTP POST request
+The `aud` claim MUST contain the unique identifier (`ebwoid_id`) of the intended receiving Business Wallet, as registered in the European Digital Directory (EDD).<br/>
+The `aud` claim MUST contain only the identifier of the intended receiving Business Wallet.,br/>
+The Business Wallet MUST reject an Issuer Authentication Assertion if the `aud` claim does not contain its own `ebwoid_id` as its sole audience value.<br/>
+Audience values MUST be compared using an exact string comparison.
 
-The Issuer sends the Credential Offer URI and the Client Assertion in a single HTTP POST request.
+### B.4.3 Validity period
 
+The `iat` claim MUST identify the time at which the Issuer Authentication Assertion was generated.<br/>
+The `exp` claim MUST define a short validity period.<br/>
+The maximum permitted validity period MUST be specified by the applicable WeBuild security profile.<br/>
+The Business Wallet MUST reject an Issuer Authentication Assertion that is expired or has an invalid validity period.<br/>
+The Business Wallet MUST take into account an explicitly defined clock tolerance when validating the `iat` and `exp` claims.
+
+### B.4.4 Unique identifier and replay protection
+
+The `jti` claim MUST contain a unique identifier for each Issuer Authentication Assertion.<br/>
+The Business Wallet MUST ensure that a previously processed `jti` cannot be reused.<br/>
+The Business Wallet MUST record the `jti` before processing the Credential Offer.<br/>
+The recording and validation of `jti` values MUST be implemented in a manner that prevents concurrent reuse of the same assertion.<br/>
+The Business Wallet MUST retain the recorded `jti` for at least the period during which the corresponding assertion could still be accepted, taking the permitted clock tolerance into account.<br/>
+A new Issuer Authentication Assertion MUST be generated for each new HTTP POST request.
+
+## B.5 HTTP POST request
+
+The Issuer sends the Credential Offer URI and the Issuer Authentication Assertion in a single HTTP POST request.<br/>
 The request MUST be structured as follows:
 
-```
-    POST /credential-offer-push HTTP/1.1
-    Host: wallet.example.eu
-    Content-Type: application/x-www-form-urlencoded
+```http
+POST /credential-offer-push HTTP/1.1
+Host: wallet.example.eu
+Content-Type: application/x-www-form-urlencoded
 
-    client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&
-    client_assertion=eyJ0eXAiOiJjbGllbnQtYXV0aGVudGljYXRpb24rand0...&
-    credential_offer_uri=https%3A%2F%2Fissuer.example.eu%2Foffers%2F12345
+ebw_issuer_assertion=eyJ0eXAiOiJpc3N1ZXItYXV0aGVudGljYXRpb24rand0...&
+credential_offer_uri=https%3A%2F%2Fissuer.example.eu%2Foffers%2F12345
 ```
 
-The `client_assertion` parameter contains the complete signed JWT in its compact serialization format.<br/>
+The `ebw_issuer_assertion` parameter contains the complete signed JWT in compact serialization format.<br/>
 The `credential_offer_uri` parameter contains the URI identifying the Credential Offer, as defined in Section 6.6.
 
-The Business Wallet MUST authenticate the Issuer before proceeding with the processing of the Credential Offer.
+The HTTP request MUST use the `application/x-www-form-urlencoded` content type.<br/>
+Each required request parameter MUST occur exactly once.<br/>
+The Business Wallet MUST authenticate and authorize the Issuer before retrieving or processing the Credential Offer identified by `credential_offer_uri`.
 
-## Example Client Assertion
+## B.6 Example Issuer Authentication Assertion
 
-The following example illustrates the JWT Client Assertion created by an Issuer.
+The following example illustrates an Issuer Authentication Assertion created by an Issuer.
 
-**JWT Header**
+### JWT Header
 
-```
+```json
 {
-   "typ": "client-authentication+jwt",
-   "alg": "ES256",
-   "kid": "issuer-signing-key-01",
-   "x5c": [
-      "<base64-encoded-Issuer-Access-Certificate>"
-   ]
+  "typ": "ebw-issuer-authentication+jwt",
+  "alg": "ES256",
+  "kid": "issuer-signing-key-01",
+  "x5c": [
+    "<base64-encoded-Issuer-Access-Certificate>"
+  ]
 }
 ```
 
-**JWT Payload**
+### JWT Payload
 
-```
+```json
 {
-   "iss": "<Issuer identifier from Access Certificate>",
-   "sub": "<Issuer identifier from Access Certificate>",
-   "aud": "SEBOLREG.123456789",
-   "iat": 1796900000,
-   "exp": 1796900060,
-   "jti": "7f8a9b10-1234-5678-9012-abcdef123456"
+  "iss": "<Issuer identifier from Access Certificate>",
+  "sub": "<Issuer identifier from Access Certificate>",
+  "aud": "SEBOLREG.123456789",
+  "iat": 1796900000,
+  "exp": 1796900060,
+  "jti": "7f8a9b10-1234-5678-9012-abcdef123456"
 }
 ```
-The example uses ES256 for illustrative purposes only.
 
-## Issuer authentication and validation
+The example uses ES256 for illustrative purposes only. The permitted signing algorithms are defined by the applicable WeBuild cryptographic security profile.
 
-Upon receiving an HTTP POST request, the Business Wallet MUST perform the following checks:
+## B.7 Issuer Authentication and Validation
 
-1. Verify that the required request parameters are present.
-2. Extract the Issuer's Access Certificate from the JWT header.
-3. Validate the certificate chain and verify that the issuing QTSP is listed as a Wallet Relying Parties Access Certificate Provider on the LoTE.
-4. Verify the validity of the Access Certificate.
-5. Validate the JWT signature using the public key contained in the Access Certificate.
-6. Verify that the `iss` and `sub` claims correspond to the Issuer identifier contained in the Access Certificate.
-7. Verify that the `aud` claim corresponds to the `ebwoid_id` of the receiving Business Wallet.
-8. Verify the validity period using the `iat` and `exp` claims.
-9. Verify that the `jti` value has not previously been used.
-10. Retrieve and process the Credential Offer identified by `credential_offer_uri`.
-11. Verify that the `credential_issuer` identifier in the Credential Offer corresponds to the authenticated Issuer.
-12. Verify that the Issuer is authorised to offer the credential type concerned.
+Upon receiving an HTTP POST request, the Business Wallet MUST perform the following checks before retrieving or processing the Credential Offer:
 
-If any of the authentication checks fail, the Business Wallet MUST reject the request.
+1. Verify that all required request parameters are present and occur exactly once.
+2. Extract the Issuer Authentication Assertion from the `ebw_issuer_assertion` parameter.
+3. Validate the JWT structure and verify that the `typ` header parameter contains `ebw-issuer-authentication+jwt`.
+4. Verify that the `alg` header parameter specifies an algorithm permitted by the applicable WeBuild cryptographic security profile.
+5. Extract the Issuer's Access Certificate from the JWT `x5c` header.
+6. Validate the certificate chain against the applicable WeBuild trust framework.
+7. Verify that the issuing QTSP is listed as a Wallet Relying Parties Access Certificate Provider on the LoTE.
+8. Verify the validity and status of the Access Certificate, including applicable revocation checks.
+9. Verify that the Access Certificate is valid for the intended purpose and contains the required key usage.
+10. Verify the JWT signature using the public key contained in the Access Certificate.
+11. Verify that the `kid` header parameter identifies the public key contained in the Access Certificate.
+12. Verify that the `iss` and `sub` claims correspond to the Issuer identifier established through the Access Certificate.
+13. Verify that the `aud` claim contains the `ebwoid_id` of the receiving Business Wallet as its sole audience value.
+14. Verify the validity period using the `iat` and `exp` claims.
+15. Verify that the `jti` value has not previously been used and record it to prevent replay.
+16. Establish that the authenticated Issuer is recognised and trusted within the applicable WeBuild trust framework.
+17. Verify that the Issuer is authorized to offer the credential type concerned.
 
-The Business Wallet MUST NOT rely solely on the `credential_issuer` value contained in the Credential Offer to establish the identity of the Issuer.
+Only after successful completion of these checks MAY the Business Wallet retrieve the Credential Offer identified by `credential_offer_uri`.
 
-## Security considerations
-
-The following security requirements apply:
-
-- The HTTP connection MUST use HTTPS.
-- The Client Assertion MUST be signed using an asymmetric cryptographic algorithm.
-- The Business Wallet MUST validate the Issuer's Access Certificate against the applicable trust framework and MUST NOT blindly trust a certificate merely because it is included in the JWT header.
-- The Client Assertion MUST have a limited validity period.
-- Replay protection MUST be implemented using the `jti` claim.
-- The Business Wallet MUST bind the authenticated Issuer identity to the `credential_issuer` identifier in the Credential Offer.
-- The Business Wallet MUST independently enforce its authorization and approval policies.
+If any authentication or authorisation check fails, the Business Wallet MUST reject the request and MUST NOT process the Credential Offer.
